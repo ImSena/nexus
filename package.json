@@ -1,0 +1,17 @@
+{
+  "name": "nexus",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "demo-client"
+  ],
+  "scripts": {
+    "dev:backend": "npm run start:dev -w backend",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w backend"
+  }
+}
