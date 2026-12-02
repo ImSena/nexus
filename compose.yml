@@ -1,0 +1,82 @@
+services:
+  mongo-secrets:
+    image: mongo:8.0.38
+    entrypoint:
+      - /bin/bash
+      - /scripts/generate-secrets.sh
+    restart: "no"
+    network_mode: none
+    volumes:
+      - mongo_secrets:/run/nexus-mongo
+      - mongo_data:/existing-data:ro
+      - ./scripts/mongo:/scripts:ro
+
+  mongo:
+    image: mongo:8.0.38
+    restart: unless-stopped
+
+    depends_on:
+      mongo-secrets:
+        condition: service_completed_successfully
+
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/nexus-mongo/current/root-password
+
+    command:
+      - mongod
+      - --replSet
+      - ${MONGO_REPLICA_SET:?MONGO_REPLICA_SET is required}
+      - --bind_ip_all
+      - --keyFile
+      - /run/nexus-mongo/current/keyfile
+
+    ports:
+      - "127.0.0.1:${MONGO_PORT:?MONGO_PORT is required}:27017"
+
+    volumes:
+      - mongo_data:/data/db
+      - mongo_secrets:/run/nexus-mongo:ro
+
+  mongo-init:
+    image: mongo:8.0.38
+    restart: "no"
+
+    depends_on:
+      mongo:
+        condition: service_started
+
+    environment:
+      MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:?Required}
+      MONGO_DATABASE: ${MONGO_DATABASE:?Required}
+      MONGO_APP_USER: ${MONGO_APP_USER:?Required}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Required}
+
+    command:
+      - mongosh
+      - --nodb
+      - --norc
+      - --quiet
+      - --file
+      - /scripts/init-replica.js
+
+    volumes:
+      - mongo_secrets:/run/nexus-mongo:ro
+      - ./scripts/mongo:/scripts:ro
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - "mongodb://127.0.0.1:27017/admin?directConnection=true"
+        - --quiet
+        - --norc
+        - --eval
+        - "const h = db.hello(); quit(h.isWritablePrimary && h.setName ? 0 : 1);"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  mongo_data:
+  mongo_secrets:
